@@ -1,0 +1,69 @@
+{
+  "info": {
+    "_postman_id": "wafferha-flow-2-leaderboard",
+    "name": "Wafferha - Flow 2 - Fairness Leaderboard (Competition)",
+    "description": "MAIN FLOW 2: the fairness competition. Check anti-cheat eligibility -> compute the fair score -> build the league leaderboard -> see the ranking (percent of own income, capped at 40%, ranked only inside one income league).\n\nSelf-contained: folder 0 resolves the demo user + their league by NAME. Needs a freshly seeded DB + app on {{baseUrl}}. Uses 'Demo Champion' (rank 1 of the 9-15k league).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [ { "key": "baseUrl", "value": "http://localhost:8080" } ],
+  "item": [
+    {
+      "name": "0. Setup (resolve ids by name)",
+      "item": [
+        {
+          "name": "0.1 Resolve Demo Champion -> championId + leagueId",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "var d = (pm.response.json().data) || [];",
+            "var u = d.find(function(x){ return x.name === 'Demo Champion'; });",
+            "if (u) { pm.collectionVariables.set('championId', String(u.id)); pm.collectionVariables.set('leagueId', String(u.leagueId)); }",
+            "console.log('championId =', u && u.id, '| leagueId =', u && u.leagueId);",
+            "pm.test('found Demo Champion + league', function(){ pm.expect(!!u && u.leagueId != null).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/users", "host": ["{{baseUrl}}"], "path": ["api","v1","users"] } }
+        }
+      ]
+    },
+    {
+      "name": "1. Build + read the leaderboard",
+      "item": [
+        {
+          "name": "1.1 Evaluate eligibility (anti-cheat)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/integrity-flag/{{championId}}/evaluate", "host": ["{{baseUrl}}"], "path": ["api","v1","integrity-flag","{{championId}}","evaluate"] } }
+        },
+        {
+          "name": "1.2 Filter eligible users",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/integrity-flag/filter?eligible=true", "host": ["{{baseUrl}}"], "path": ["api","v1","integrity-flag","filter"], "query": [ { "key": "eligible", "value": "true" } ] } }
+        },
+        {
+          "name": "1.3 Compute the champion's fair score",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/scores/compute/{{championId}}?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","scores","compute","{{championId}}"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        },
+        {
+          "name": "1.4 Build the league leaderboard",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "try { var d = pm.response.json().data || []; if (d.length && d[0].leaderboardId != null) pm.collectionVariables.set('boardId', String(d[0].leaderboardId)); if (d.length) console.log('rank 1 =', d[0].userName, d[0].score); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/leaderboards/build/{{leagueId}}?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","leaderboards","build","{{leagueId}}"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        },
+        {
+          "name": "1.5 Ranked board (top 10)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = (pm.response.json().data) || [];",
+            "pm.test('Demo Champion is rank 1', function(){ pm.expect(d.length>0 && d[0].userName === 'Demo Champion').to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/leaderBoard/{{boardId}}/top?limit=10", "host": ["{{baseUrl}}"], "path": ["api","v1","leaderBoard","{{boardId}}","top"], "query": [ { "key": "limit", "value": "10" } ] } }
+        },
+        {
+          "name": "1.6 Champion's rank + percentile",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/leaderBoardEntry/user/{{championId}}/rank?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","leaderBoardEntry","user","{{championId}}","rank"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        }
+      ]
+    }
+  ]
+}

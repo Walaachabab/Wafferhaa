@@ -1,0 +1,78 @@
+{
+  "info": {
+    "_postman_id": "wafferha-flow-1-core",
+    "name": "Wafferha - Flow 1 - Core (Save, AI Coach & Fairness Score)",
+    "description": "MAIN FLOW 1: the individual saver's journey. Onboard a user -> AI generates a personalised saving task -> complete it for points -> 60-second daily question -> behaviour insight -> compute the 40%-capped fairness score.\n\nSelf-contained: folder 0 resolves the demo user by NAME, so ids are always correct. Needs a freshly seeded DB + app on {{baseUrl}}. Uses 'Faisal Demo' (seeded with 25 bank-style transactions).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [ { "key": "baseUrl", "value": "http://localhost:8080" } ],
+  "item": [
+    {
+      "name": "0. Setup (resolve ids by name)",
+      "item": [
+        {
+          "name": "0.1 Resolve Faisal Demo -> userId",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "var d = (pm.response.json().data) || [];",
+            "var u = d.find(function(x){ return x.name === 'Faisal Demo'; });",
+            "if (u) pm.collectionVariables.set('userId', String(u.id));",
+            "console.log('userId =', u && u.id);",
+            "pm.test('found Faisal Demo', function(){ pm.expect(!!u).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/users", "host": ["{{baseUrl}}"], "path": ["api","v1","users"] } }
+        }
+      ]
+    },
+    {
+      "name": "1. Core saver journey",
+      "item": [
+        {
+          "name": "1.1 Onboard (income -> league -> baseline)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"monthlyIncome\": 15000\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/users/{{userId}}/onboard", "host": ["{{baseUrl}}"], "path": ["api","v1","users","{{userId}}","onboard"] } }
+        },
+        {
+          "name": "1.2 AI: generate a personalised saving task",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });",
+            "try { var d = pm.response.json().data; if (Array.isArray(d)) d = d[0]||{}; if (d && d.id!=null) pm.collectionVariables.set('userChallengeId', String(d.id)); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/tasks/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","tasks","{{userId}}"] } }
+        },
+        {
+          "name": "1.3 Complete the task -> award points",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/tasks/{{userChallengeId}}/complete", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","tasks","{{userChallengeId}}","complete"] } }
+        },
+        {
+          "name": "1.4 AI: today's daily question",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });",
+            "try { var d = pm.response.json().data; if (Array.isArray(d)) d = d[0]||{}; if (d && d.id!=null) pm.collectionVariables.set('dailyQuestionId', String(d.id)); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/daily-question/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","daily-question","{{userId}}"] } }
+        },
+        {
+          "name": "1.5 Answer the daily question",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });" ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"answer\": \"1\"\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/ai/daily-question/{{dailyQuestionId}}/answer", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","daily-question","{{dailyQuestionId}}","answer"] } }
+        },
+        {
+          "name": "1.6 AI: generate a behaviour insight",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/insights/{{userId}}/generate", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","insights","{{userId}}","generate"] } }
+        },
+        {
+          "name": "1.7 Compute the fair score (40% capped)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/scores/compute/{{userId}}?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","scores","compute","{{userId}}"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        },
+        {
+          "name": "1.8 Latest score",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/scores/user/{{userId}}/latest?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","scores","user","{{userId}}","latest"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,312 @@
+{
+  "info": {
+    "_postman_id": "wafferha-demo-journey",
+    "name": "Wafferha - DEMO JOURNEY (one user, full story, in order)",
+    "description": "The complete user journey, top to bottom, exactly in order. Every request is correctly scoped by the SAME userId (captured from registration) - task completion needs userId+taskId, reward activation needs userId+itemId.\n\nThe journey: register + WhatsApp OTP -> email 'your account is verified' -> connect bank (Tarabut) -> income analysed from bank data -> assigned to a league -> AI task + WhatsApp notification -> daily question -> complete the task (points before/after) -> leaderboard rank -> savings goal falls behind (2 options) -> performance/improvement -> buy + activate a reward -> admin ends the season -> league winners get the coupon -> activate it -> coupon code on WhatsApp.\n\nSETUP: fresh seeded DB + app on {{baseUrl}}. Use the phone {{phone}} = +966554412209 (a seeded user with full standing + an existing Tarabut consent + a real WhatsApp). Two manual pauses: (1) paste the WhatsApp OTP into {{otpCode}} before 1.3; (2) open the connectUrl from 2.1 and consent before 2.2 (optional - falls back to sample data).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "phone", "value": "+966554412209" },
+    { "key": "otpCode", "value": "000000" }
+  ],
+  "item": [
+    {
+      "name": "1. Sign up (register + WhatsApp OTP)",
+      "item": [
+        {
+          "name": "1.1 Register (use YOUR name + real email - they become the account) -> OTP to WhatsApp",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });",
+            "try { var d = pm.response.json(); if (d && d.userId!=null) { pm.collectionVariables.set('userId', String(d.userId)); console.log('userId =', d.userId, '| otpSent =', d.otpSent); } } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Anas\",\n  \"phoneNumber\": \"{{phone}}\",\n  \"email\": \"hunetrxanas@gmail.com\",\n  \"monthlyIncome\": 12000\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/auth/otp/register", "host": ["{{baseUrl}}"], "path": ["api","v1","auth","otp","register"] } }
+        },
+        {
+          "name": "1.2 Get user (phoneVerified = false)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","users","{{userId}}"] } }
+        },
+        {
+          "name": "1.3 Verify OTP (paste code into {{otpCode}} first) -> activated",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { console.log('verified =', pm.response.json()); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{otpCode}}\"\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/auth/otp/verify/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","auth","otp","verify","{{userId}}"] } }
+        },
+        {
+          "name": "1.4 Email 'your account is verified' (auto-sent by 1.3; this re-sends on demand)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "console.log('Account-verified email sent via Mailtrap (needs the user to have an email + Mailtrap configured). Verify 1.3 already auto-sends it.');" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/notifications/account-verified/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","notifications","account-verified","{{userId}}"] } }
+        }
+      ]
+    },
+    {
+      "name": "2. Connect bank (Tarabut)",
+      "item": [
+        {
+          "name": "2.1 Link bank -> open the connectUrl + consent",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { console.log('OPEN THIS TO CONSENT:', pm.response.json().connectUrl); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/open-banking/link/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","open-banking","link","{{userId}}"] } }
+        },
+        {
+          "name": "2.2 Import transactions (real after consent, else sample)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { var x = pm.response.json(); console.log('source =', x.source, '| imported =', x.imported); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/open-banking/import/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","open-banking","import","{{userId}}"] } }
+        }
+      ]
+    },
+    {
+      "name": "3. Income analysis -> league",
+      "item": [
+        {
+          "name": "3.1 Analyse income from bank data (recompute baseline)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = pm.response.json();",
+            "var v = Math.round((d && d.baselineIncomeValue) || 0);",
+            "if (v < 1000) v = 12000;",
+            "pm.collectionVariables.set('monthlyIncome', String(v));",
+            "console.log('Detected monthly income =', v, 'SAR');"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/behavior/recompute/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","behavior","recompute","{{userId}}"] } }
+        },
+        {
+          "name": "3.2 Evaluate eligibility (can they compete?)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/integrity-flag/{{userId}}/evaluate", "host": ["{{baseUrl}}"], "path": ["api","v1","integrity-flag","{{userId}}","evaluate"] } }
+        },
+        {
+          "name": "3.3 Assign league from the analysed income",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "try { var d = pm.response.json(); if (d && d.leagueId!=null) { pm.collectionVariables.set('leagueId', String(d.leagueId)); console.log('league =', d.league, '(' + d.leagueId + ')'); } } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/users/{{userId}}/onboard", "host": ["{{baseUrl}}"], "path": ["api","v1","users","{{userId}}","onboard"] } }
+        }
+      ]
+    },
+    {
+      "name": "4. AI task + notification + daily question",
+      "item": [
+        {
+          "name": "4.1 AI generates a saving task",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });",
+            "try { var d = pm.response.json(); if (Array.isArray(d)) d = d[0]||{}; var tid = (d.taskId!=null?d.taskId:d.id); if (tid!=null) pm.collectionVariables.set('taskId', String(tid)); console.log('AI mission:', d.title || '(generated)', '| target', d.targetValue, 'SAR | +' + d.rewardPoints + ' points'); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/tasks/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","tasks","{{userId}}"] } }
+        },
+        {
+          "name": "4.2 WhatsApp: notify about today's tasks",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/notifications/tasks/DAILY/user/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","notifications","tasks","DAILY","user","{{userId}}"] } }
+        },
+        {
+          "name": "4.3 AI daily question (also sent on WhatsApp)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });",
+            "try { var d = pm.response.json(); if (Array.isArray(d)) d = d[0]||{}; if (d && d.id!=null) pm.collectionVariables.set('dailyQuestionId', String(d.id)); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/daily-question/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","daily-question","{{userId}}"] } }
+        },
+        {
+          "name": "4.4 Answer the daily question",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });" ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"answer\": \"1\"\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/ai/daily-question/{{dailyQuestionId}}/answer", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","daily-question","{{dailyQuestionId}}","answer"] } }
+        }
+      ]
+    },
+    {
+      "name": "5. Complete the task: points before & after",
+      "item": [
+        {
+          "name": "5.1 Points BEFORE finishing the task (normal + seasonal)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var d = pm.response.json(); console.log('points BEFORE -> normal =', d.normalPoints, '| seasonal =', d.seasonalPoints); } catch(e){}" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/wallets/user/{{userId}}/summary", "host": ["{{baseUrl}}"], "path": ["api","v1","wallets","user","{{userId}}","summary"] } }
+        },
+        {
+          "name": "5.2 Complete the task -> see points earned",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { var d = pm.response.json(); console.log('task completed -> earned +' + d.pointsEarned + ' points (' + (d.title||'') + ')'); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/users/{{userId}}/tasks/{{taskId}}/complete", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","users","{{userId}}","tasks","{{taskId}}","complete"] } }
+        },
+        {
+          "name": "5.3 Points AFTER finishing the task (normal + seasonal)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var d = pm.response.json(); console.log('points AFTER -> normal =', d.normalPoints, '| seasonal =', d.seasonalPoints); } catch(e){}" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/wallets/user/{{userId}}/summary", "host": ["{{baseUrl}}"], "path": ["api","v1","wallets","user","{{userId}}","summary"] } }
+        },
+        {
+          "name": "5.4 Resolve admin id (needed to build the leaderboard)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = pm.response.json() || [];",
+            "var a = d.find(function(x){ return x.name === 'Wafferha Admin'; }) || d[0];",
+            "if (a) pm.collectionVariables.set('adminId', String(a.id));",
+            "pm.test('found the admin (separate Admin entity)', function(){ pm.expect(!!a).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admins", "host": ["{{baseUrl}}"], "path": ["api","v1","admins"] } }
+        },
+        {
+          "name": "5.5 Build the league leaderboard (admin-gated)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "try { var resp = pm.response.json() || {}; var d = Array.isArray(resp) ? resp : (resp.data || []); if (d.length && d[0].leaderboardId!=null) pm.collectionVariables.set('boardId', String(d[0].leaderboardId)); console.log('leaderboard:', d.length, 'players | rank 1 =', d.length ? d[0].userName + ' (' + d[0].score + ')' : 'none'); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/leaderboards/build/{{leagueId}}/{{adminId}}?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","leaderboards","build","{{leagueId}}","{{adminId}}"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        },
+        {
+          "name": "5.6 My rank on the leaderboard",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/leaderBoardEntry/user/{{userId}}/rank?period=MONTHLY", "host": ["{{baseUrl}}"], "path": ["api","v1","leaderBoardEntry","user","{{userId}}","rank"], "query": [ { "key": "period", "value": "MONTHLY" } ] } }
+        },
+        {
+          "name": "5.7 Record today's saving streak (🔥)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var d = pm.response.json(); console.log('🔥 saving streak: current =', d.currentCount, 'day(s) | longest =', d.longestCount); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/streaks/record/{{userId}}/DAILY_SAVE", "host": ["{{baseUrl}}"], "path": ["api","v1","streaks","record","{{userId}}","DAILY_SAVE"] } }
+        }
+      ]
+    },
+    {
+      "name": "6. Savings goal: behind -> 2 options",
+      "item": [
+        {
+          "name": "6.1 Create an ambitious savings goal (system plan, inflation-buffered)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "try { var d = pm.response.json(); if (Array.isArray(d)) d = d[0]||{}; if (d && d.id!=null) pm.collectionVariables.set('goalId', String(d.id)); } catch(e){}"
+          ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Car\",\n  \"targetAmount\": 50000,\n  \"months\": 2,\n  \"cadence\": \"MONTHLY\"\n}" }, "url": { "raw": "{{baseUrl}}/api/v1/savings-goals/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","savings-goals","{{userId}}"] } }
+        },
+        {
+          "name": "6.2 Make the goal late -> WhatsApp with 2 options",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('behind prompt sent', function(){ pm.expect(pm.response.code).to.be.below(400); });", "console.log('Goal forced behind -> user gets a WhatsApp: reply 1) extend the period, or 2) raise the upcoming saving. (Real goals slip behind on their own over time; /check-behind is the live trigger, /simulate-behind is the on-demand demo one.)');" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/savings-goals/{{goalId}}/simulate-behind", "host": ["{{baseUrl}}"], "path": ["api","v1","savings-goals","{{goalId}}","simulate-behind"] } }
+        },
+        {
+          "name": "6.3 Reply '1' on WhatsApp = EXTEND the deadline",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { console.log('WhatsApp auto-reply:', pm.response.text()); } catch(e){}", "console.log(\"(Replying '2' instead would ADD the shortfall to your upcoming months.)\");" ] } } ],
+          "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/x-www-form-urlencoded" } ], "body": { "mode": "urlencoded", "urlencoded": [ { "key": "From", "value": "whatsapp:{{phone}}" }, { "key": "Body", "value": "1" } ] }, "url": { "raw": "{{baseUrl}}/api/v1/whatsapp/twilio", "host": ["{{baseUrl}}"], "path": ["api","v1","whatsapp","twilio"] } }
+        },
+        {
+          "name": "6.4 See the goal after the adjustment (option applied)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var g = pm.response.json(); if (Array.isArray(g)) g = g[g.length-1] || {}; console.log('goal now -> deadline =', g.targetDate, '| upcoming saving per period =', g.perPeriodAmount, 'SAR'); } catch(e){}" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/savings-goals/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","savings-goals","{{userId}}"] } }
+        }
+      ]
+    },
+    {
+      "name": "7. Performance (AI analysis of improvement)",
+      "item": [
+        {
+          "name": "7.1 Recompute financial progress (real saved amount)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var d = pm.response.json(); console.log('progress -> total saved =', d.totalSaved, 'SAR'); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/financial-progress/recompute/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","financial-progress","recompute","{{userId}}"] } }
+        },
+        {
+          "name": "7.2 Spending breakdown (where the money went)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { console.log('spending summary:', JSON.stringify(pm.response.json())); } catch(e){}" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/behavior-events/user/{{userId}}/summary", "host": ["{{baseUrl}}"], "path": ["api","v1","behavior-events","user","{{userId}}","summary"] } }
+        },
+        {
+          "name": "7.3 AI insight (nudge about their saving)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { console.log('AI nudge:', pm.response.json().message); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/ai/insights/{{userId}}/generate", "host": ["{{baseUrl}}"], "path": ["api","v1","ai","insights","{{userId}}","generate"] } }
+        },
+        {
+          "name": "7.4 AI goal suggestion (40% of income, with reason)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('reached', function(){ pm.expect(pm.response.code).to.be.below(500); });", "try { var d = pm.response.json() || {}; console.log('AI suggests saving', d.suggestedTarget, 'SAR ->', d.rationale); } catch(e){}" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/personalized-goal/generate/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","personalized-goal","generate","{{userId}}"] } }
+        }
+      ]
+    },
+    {
+      "name": "8. Items: buy -> rewards -> activate (user + item)",
+      "item": [
+        {
+          "name": "8.1 My points (normal + seasonal)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "try { var d = pm.response.json(); console.log('shop wallet -> normal =', d.normalPoints, '| seasonal =', d.seasonalPoints); } catch(e){}" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/wallets/user/{{userId}}/summary", "host": ["{{baseUrl}}"], "path": ["api","v1","wallets","user","{{userId}}","summary"] } }
+        },
+        {
+          "name": "8.2 Browse the shop (capture an item)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = (pm.response.json()) || [];",
+            "var item = d.find(function(i){ return i.name === 'Talabat 10 SAR Off'; }) || d.find(function(i){ return i.currencyType === 'normalPoints'; }) || d[0];",
+            "if (item) pm.collectionVariables.set('buyItemId', String(item.id));",
+            "pm.test('catalog only shows buyable items (no award-only)', function(){ pm.expect(d.every(function(i){ return !i.awardOnly; })).to.be.true; });",
+            "pm.test('found a coupon to buy', function(){ pm.expect(!!item).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/shop/{{userId}}/catalog", "host": ["{{baseUrl}}"], "path": ["api","v1","shop","{{userId}}","catalog"] } }
+        },
+        {
+          "name": "8.3 Buy the item (spend points -> reward)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/shop/{{userId}}/buy/{{buyItemId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","shop","{{userId}}","buy","{{buyItemId}}"] } }
+        },
+        {
+          "name": "8.4 See my rewards",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/user-reward/user/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","user-reward","user","{{userId}}"] } }
+        },
+        {
+          "name": "8.5 Activate the reward (userId + itemId)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "PUT", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/user-reward/user/{{userId}}/item/{{buyItemId}}/equip?equipped=true", "host": ["{{baseUrl}}"], "path": ["api","v1","user-reward","user","{{userId}}","item","{{buyItemId}}","equip"], "query": [ { "key": "equipped", "value": "true" } ] } }
+        }
+      ]
+    },
+    {
+      "name": "9. Admin ends season -> league winners get the coupon",
+      "item": [
+        {
+          "name": "9.1 Resolve the coupon item",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = (pm.response.json()) || [];",
+            "var c = d.find(function(i){ return i.name === 'Season Champion Coupon'; });",
+            "if (c) pm.collectionVariables.set('couponItemId', String(c.id));"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/item/get", "host": ["{{baseUrl}}"], "path": ["api","v1","item","get"] } }
+        },
+        {
+          "name": "9.2 Resolve active season",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = pm.response.json(); if (d && d.id != null) pm.collectionVariables.set('seasonId', String(d.id));"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/season/active", "host": ["{{baseUrl}}"], "path": ["api","v1","season","active"] } }
+        },
+        {
+          "name": "9.3 Resolve the admin user (by name -> adminId)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = (pm.response.json()) || [];",
+            "var a = d.find(function(x){ return x.name === 'Wafferha Admin'; }) || d[0];",
+            "if (a) pm.collectionVariables.set('adminId', String(a.id));",
+            "pm.test('found the admin', function(){ pm.expect(!!a).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admins", "host": ["{{baseUrl}}"], "path": ["api","v1","admins"] } }
+        },
+        {
+          "name": "9.4 Admin ENDS the season (requires adminId; top-1 of every league wins)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });" ] } } ],
+          "request": { "method": "PUT", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/season/{{seasonId}}/end/{{adminId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","season","{{seasonId}}","end","{{adminId}}"] } }
+        },
+        {
+          "name": "9.5 My rewards (I won my league -> coupon)",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });",
+            "var d = (pm.response.json()) || [];",
+            "var r = d.find(function(x){ return x.itemName === 'Season Champion Coupon'; });",
+            "pm.test('I received the Season Champion Coupon', function(){ pm.expect(!!r).to.be.true; });"
+          ] } } ],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/user-reward/user/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","user-reward","user","{{userId}}"] } }
+        },
+        {
+          "name": "9.6 Activate the coupon (userId + itemId) -> WhatsApp code",
+          "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [ "pm.test('OK', function(){ pm.expect(pm.response.code).to.be.below(400); });", "console.log('Coupon activated - the code is sent to the user WhatsApp.');" ] } } ],
+          "request": { "method": "PUT", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/user-reward/user/{{userId}}/item/{{couponItemId}}/equip?equipped=true", "host": ["{{baseUrl}}"], "path": ["api","v1","user-reward","user","{{userId}}","item","{{couponItemId}}","equip"], "query": [ { "key": "equipped", "value": "true" } ] } }
+        }
+      ]
+    }
+  ]
+}

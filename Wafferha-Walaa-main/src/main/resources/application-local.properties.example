@@ -1,0 +1,69 @@
+# ============================================================================
+#  application-local.properties  (TEMPLATE)
+#  Copy this file to  application-local.properties  (same folder) and fill in
+#  your own credentials. The real file is GIT-IGNORED and must NEVER be committed.
+#
+#  Everything here is OPTIONAL and FEATURE-GUARDED: leave a section blank and that
+#  feature simply no-ops; the app still boots and `mvn test` stays green.
+# ============================================================================
+
+# ---- OpenAI (AI saving tasks + daily questions) ----------------------------
+openai.enabled=true
+openai.api-key=sk-REPLACE_ME
+openai.model=gpt-5.5
+# openai.responses-url=https://api.openai.com/v1/responses
+
+# ---- Twilio WhatsApp (PRIMARY WhatsApp provider) ---------------------------
+#  Get these from the Twilio Console (https://console.twilio.com).
+#  For testing, join the free WhatsApp Sandbox and use its number as the "from".
+twilio.enabled=true
+twilio.account-sid=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+twilio.auth-token=your_twilio_auth_token
+twilio.whatsapp-from=whatsapp:+14155238886
+# twilio.api-base-url=https://api.twilio.com
+
+# ---- UltraMsg WhatsApp (FALLBACK - used only if Twilio is not configured) --
+ultramsg.enabled=false
+ultramsg.instance-id=
+ultramsg.token=
+# ultramsg.api-base-url=https://api.ultramsg.com
+
+# ---- Email via Mailtrap (SMTP) ---------------------------------------------
+#  Mailtrap (https://mailtrap.io) -> Inboxes -> SMTP Settings -> copy user/pass.
+#  These standard spring.mail.* keys auto-configure Spring's JavaMailSender,
+#  which EmailService uses; no code changes needed.
+spring.mail.host=sandbox.smtp.mailtrap.io
+spring.mail.port=2525
+spring.mail.username=your_mailtrap_username
+spring.mail.password=your_mailtrap_password
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+app.mail.from=no-reply@wafferha.app
+
+# ---- Notifications toggle ---------------------------------------------------
+app.notifications.enabled=true
+
+# ---- SAMA economic context --------------------------------------------------
+#  SAMA has no live public API (it publishes downloadable CSV/Excel/PDF only), so
+#  there are no SAMA creds here. The EconomicContext layer is seeded on startup
+#  (Config/EconomicContextSeeder) and updated via POST/PUT /api/economic-context.
+
+# ---- Open Banking (Tarabut Gateway account linking) ------------------------
+#  Pulls real bank transactions via Tarabut Gateway (a KSA Open Banking aggregator).
+#  Create a SANDBOX app at https://tarabutgateway.com -> Dev Portal, generate a
+#  client id + client secret, and register a redirect URL. Leave disabled and the
+#  /api/open-banking endpoints reply {configured:false} and do nothing.
+#
+#  Flow: client_credentials -> access token (POST auth-url), then AIS
+#  GET base-url/accountInformation/v2/accounts[/{id}/transactions]. AIS needs a
+#  completed Connect consent; with no linked account the import falls back to
+#  deterministic sandbox-sample transactions (openbanking.sample-fallback=true).
+openbanking.enabled=false
+openbanking.provider=tarabut
+openbanking.client-id=
+openbanking.client-secret=
+openbanking.redirect-uri=http://localhost:3000/callback
+# Defaults below are the Tarabut KSA sandbox hosts; override for production.
+# openbanking.auth-url=https://oauth.tarabutgateway.io/sandbox/token
+# openbanking.base-url=https://api.sau.sandbox.tarabutgateway.io
+# openbanking.sample-fallback=true
